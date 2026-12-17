@@ -1,0 +1,19 @@
+{
+  "name": "quiz-sheet-generator",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.js",
+    "test": "node --test tests/unit.js && node tests/browser.js"
+  },
+  "dependencies": {
+    "@fontsource/inter": "5.3.2",
+    "@fontsource/noto-sans-arabic": "5.3.1",
+    "fflate": "0.8.4"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "pdf-lib": "1.17.1",
+    "playwright-core": "1.66.0"
+  }
+}

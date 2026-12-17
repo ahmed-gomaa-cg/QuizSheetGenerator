@@ -1,0 +1,14 @@
+node_modules/
+dist/
+Quiz-Sheet-Generator.zip
+
+# Personal notes and local credentials
+/plan.md
+.env
+.env.*
+!.env.example
+.npmrc
+*.pem
+*.key
+*.p12
+*.pfx

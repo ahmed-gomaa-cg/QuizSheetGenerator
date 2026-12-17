@@ -1,0 +1,213 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src data:; img-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <title>Quiz Sheet Generator</title>
+    <link rel="stylesheet" href="style.css" />
+    <script defer src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <div class="wrap bar">
+        <h1>
+          <svg aria-hidden="true" viewBox="0 0 40 40">
+            <rect width="40" height="40" rx="11" fill="#125749" />
+            <path
+              d="M10 13v18h15M15 9h15v17H15zM19 14h7m-7 4h7m-7 4h4"
+              stroke="white"
+              stroke-width="1.7"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              fill="none"
+            /></svg
+          >Quiz Sheet Generator
+        </h1>
+        <span class="privacy">Offline · Data stays on this device</span>
+      </div>
+    </header>
+    <noscript>Enable JavaScript in Chrome or Edge to use this app.</noscript>
+    <fieldset id="workspace" disabled>
+      <main class="wrap">
+        <div class="settings">
+          <section>
+            <h2><span>01</span> Quiz setup</h2>
+            <div id="quiz" class="grid">
+              <label class="wide"
+                >Course Name<input
+                  id="course"
+                  placeholder="e.g. Fluid Mechanics"
+                  autocomplete="off"
+                  required
+                  aria-describedby="courseError" /><small id="courseError"></small
+              ></label>
+              <label
+                >Total Marks<input
+                  id="marks"
+                  type="number"
+                  placeholder="e.g. 20"
+                  min="0"
+                  step="any"
+                  required
+                  aria-describedby="marksError" /><small id="marksError"></small
+              ></label>
+              <label
+                >Pages per Student<input
+                  id="pages"
+                  type="number"
+                  min="1"
+                  value="1"
+                  required
+                  aria-describedby="pagesError" /><small id="pagesError"></small
+              ></label>
+            </div>
+            <div class="bar version">
+              <label for="multiple">Multiple Versions</label
+              ><select id="multiple">
+                <option>No</option>
+                <option>Yes</option>
+              </select>
+            </div>
+            <div id="versions" hidden>
+              <label
+                >Assignment mode<select id="mode">
+                  <option value="group">Assign by Group</option>
+                  <option value="section">Assign by Section</option>
+                </select></label
+              >
+              <div id="assignments"></div>
+            </div>
+          </section>
+          <section>
+            <h2><span>02</span> Students</h2>
+            <div class="actions">
+              <button id="upload" class="tint">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M12 16V4m-5 5 5-5 5 5M4 15v5h16v-5" /></svg
+                >Upload Excel
+              </button>
+              <input hidden id="file" type="file" accept=".xlsx" />
+              <button id="workbookLink" class="link">Download Excel Template</button>
+            </div>
+            <p class="hint">Use an .xlsx file with ID, Student Name, Group and Section.</p>
+            <div id="importStatus" role="status"></div>
+            <div id="workbook" hidden>
+              <strong id="filename"></strong>
+              <label>Worksheet<select id="sheet"></select></label>
+              <details id="columns" open>
+                <summary>Column mapping</summary>
+                <div id="mapping" class="grid"></div>
+              </details>
+              <div id="counts"></div>
+              <div class="errors" id="rowsError" role="alert"></div>
+              <label
+                >Find a student<input
+                  type="search"
+                  id="search"
+                  placeholder="Search by name or ID"
+                  autocomplete="off"
+              /></label>
+              <div class="table">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Row</th>
+                      <th>ID</th>
+                      <th>Student Name</th>
+                      <th>Group</th>
+                      <th>Section</th>
+                    </tr>
+                  </thead>
+                  <tbody id="rows"></tbody>
+                </table>
+              </div>
+              <button id="clear" class="link">Clear Student Data</button>
+            </div>
+          </section>
+          <section>
+            <h2><span>03</span> Sheet design</h2>
+            <div id="design"></div>
+            <details>
+              <summary>Template</summary>
+              <div class="actions">
+                <button id="save">Save Template</button><button id="load">Load Template</button
+                ><button id="exportDesign">Export JSON</button
+                ><button id="importDesign">Import JSON</button
+                ><input id="json" hidden type="file" accept=".json" /><button id="reset" class="link">
+                  Reset to Default
+                </button>
+              </div>
+              <p class="hint">Templates contain design settings only.</p>
+            </details>
+            <div id="designStatus" role="status"></div>
+          </section>
+        </div>
+        <section class="preview" aria-label="Sheet preview">
+          <div class="bar">
+            <h2>Live preview</h2>
+            <span class="pill" id="source">Sample data</span>
+          </div>
+          <div class="toolbar">
+            <div class="nav">
+              <button id="prev" aria-label="Previous student" title="Previous student">‹</button
+              ><select id="student" aria-label="Preview student"></select
+              ><button id="next" aria-label="Next student" title="Next student">›</button>
+            </div>
+            <div class="nav">
+              <button id="back" aria-label="Previous page" title="Previous page">‹</button
+              ><label class="page"
+                >Page <input type="number" min="1" id="page" value="1" aria-label="Page number" />
+                <span id="of"></span></label
+              ><button id="forward" aria-label="Next page" title="Next page">›</button>
+            </div>
+          </div>
+          <div class="stage" tabindex="0" aria-label="Scrollable page">
+            <canvas id="paper" role="img" aria-label="A4 answer sheet"></canvas>
+            <div id="previewError" role="alert"></div>
+          </div>
+          <div class="bar zoom">
+            <span>A4 · 210 × 297 mm</span>
+            <div class="nav">
+              <button id="fit">Fit Page</button
+              ><label
+                >Zoom
+                <select id="zoom">
+                  <option value="0">Fit</option>
+                  <option>75%</option>
+                  <option>100%</option>
+                  <option>125%</option>
+                  <option>150%</option>
+                  <option>200%</option>
+                </select></label
+              >
+            </div>
+          </div>
+        </section>
+      </main>
+    </fieldset>
+    <footer>
+      <div class="wrap bar">
+        <div>
+          <strong id="summary"></strong>
+          <div id="blocker" aria-live="polite">Loading local fonts…</div>
+          <div id="status" role="status"></div>
+        </div>
+        <div class="actions" id="downloads">
+          <button id="single" disabled>Download Student PDF</button
+          ><button class="primary" id="batch" disabled>
+            <svg aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M12 4v12m-5-5 5 5 5-5M4 15v5h16v-5" /></svg
+            >Download All as ZIP
+          </button>
+        </div>
+        <div id="busy" hidden>
+          <progress aria-label="Export progress"></progress> <button id="cancel">Cancel</button>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>
