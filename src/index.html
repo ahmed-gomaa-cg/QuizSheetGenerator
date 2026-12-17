@@ -11,12 +11,12 @@
     <link rel="stylesheet" href="style.css" />
     <script defer src="app.js"></script>
   </head>
-  <body>
+  <body data-step="1">
     <header>
       <div class="wrap bar">
         <h1>
           <svg aria-hidden="true" viewBox="0 0 40 40">
-            <rect width="40" height="40" rx="11" fill="#125749" />
+            <rect width="40" height="40" rx="11" fill="#6746da" />
             <path
               d="M10 13v18h15M15 9h15v17H15zM19 14h7m-7 4h7m-7 4h4"
               stroke="white"
@@ -27,23 +27,41 @@
             /></svg
           >Quiz Sheet Generator
         </h1>
-        <span class="privacy">Offline · Data stays on this device</span>
+        <nav aria-label="Quiz steps">
+          <button aria-controls="setup" aria-current="step"><span>1</span>Quiz Setup</button>
+          <button aria-controls="students"><span>2</span>Students</button>
+          <button aria-controls="sheetDesign"><span>3</span>Sheet Design</button>
+          <button aria-controls="review"><span>4</span>Export</button>
+        </nav>
+        <div class="actions">
+          <span class="privacy" title="Data stays on this device"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3m-4 4v3"/></svg>Offline</span>
+          <button id="theme" aria-label="Dark mode" aria-pressed="false" title="Toggle dark mode">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 15A9 9 0 0 1 9 4a9 9 0 1 0 11 11Z"/></svg>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1"/></svg>
+          </button>
+        </div>
       </div>
     </header>
     <noscript>Enable JavaScript in Chrome or Edge to use this app.</noscript>
     <fieldset id="workspace" disabled>
       <main class="wrap">
         <div class="settings">
-          <section>
-            <h2><span>01</span> Quiz setup</h2>
+          <div class="intro">
+            <strong id="progress">STEP 01 / 04</strong>
+            <h2 tabindex="-1" id="heading">Set up your quiz</h2>
+            <p id="context"></p>
+          </div>
+          <section id="setup">
+            <h3>Quiz details</h3>
             <div id="quiz" class="grid">
               <label class="wide"
-                >Course Name (default)<input
+                ><span id="courseSource">Course Name (manual)</span><input
                   id="course"
                   placeholder="e.g. Fluid Mechanics"
                   autocomplete="off"
-                  aria-describedby="courseError" /><small id="courseError"></small
-              ></label>
+                   dir="auto" aria-describedby="courseHint courseError" /><small id="courseError"></small
+               ></label>
+              <p class="wide hint" id="courseHint">Leave this blank if your Excel file includes a course column.</p>
               <label>College (default)<select id="college">
                 <option value="">None</option><option>IT</option><option>BA</option>
               </select></label>
@@ -85,56 +103,49 @@
               <div id="assignments"></div>
             </div>
           </section>
-          <section>
-            <h2><span>02</span> Students</h2>
-            <div class="actions">
-              <button id="upload" class="tint">
+          <section id="students" hidden>
+            <div id="drop" class="actions">
+              <button id="upload" class="tint" aria-describedby="dropHint">
                 <svg viewBox="0 0 24 24" aria-hidden="true">
                   <path d="M12 16V4m-5 5 5-5 5 5M4 15v5h16v-5" /></svg
                 >Upload Excel
               </button>
               <input hidden id="file" type="file" accept=".xlsx" />
+              <span id="dropHint">or drop an .xlsx file here</span>
+              <strong id="filename"></strong>
               <button id="workbookLink" class="link">Download Excel Template</button>
             </div>
-            <p class="hint">Required: ID, Student Name, Group and Section. College (IT or BA) and Course Name override defaults when filled. Every row needs a course.</p>
+            <p class="hint requirements">Required: ID, Student Name, Group and Section. Map the Excel course column for per-row titles. Only use one manual course if there is no course column. College (IT or BA) is optional.</p>
             <div id="importStatus" role="status"></div>
             <div id="workbook" hidden>
-              <strong id="filename"></strong>
-              <label>Worksheet<select id="sheet"></select></label>
-              <details id="columns" open>
+              <details id="columns">
                 <summary>Column mapping</summary>
+                <label>Worksheet<select id="sheet"></select></label>
                 <div id="mapping" class="grid"></div>
               </details>
               <div class="errors" id="rowsError" role="alert"></div>
-              <h3>Download filters</h3>
-              <div id="filters" class="grid">
+              <button class="link" id="fixCourse" hidden>Enter a manual course in Quiz Setup →</button>
+              <div id="filters" aria-label="Download filters" role="group">
+                <label>Find a student<input type="search" id="search" placeholder="Name or ID" autocomplete="off" /></label>
                 <label>College<select id="filterCollege" name="college"></select></label>
                 <label>Course<select id="filterCourse" name="course"></select></label>
                 <label>Group<select id="filterGroup" name="group"></select></label>
                 <label>Section<select id="filterSection" name="section"></select></label>
               </div>
-              <p class="hint">Only checked rows matching all filters are included. Search changes the view, not the ZIP.</p>
-              <div class="actions">
+              <div class="actions bulk">
                 <button id="selectAll">Select all filtered</button>
                 <button id="clearSelection">Clear filtered</button>
                 <button id="resetFilters" class="link">Reset filters</button>
               </div>
-              <div id="counts" aria-live="polite"></div>
-              <label
-                >Find a student<input
-                  type="search"
-                  id="search"
-                  placeholder="Search by name or ID"
-                  autocomplete="off"
-              /></label>
-              <div class="table">
+              <p class="hint">Only checked rows matching all filters are included. Search changes the view, not the ZIP.</p>
+              <div class="table" tabindex="0" role="region" aria-label="Student roster">
                 <table>
                   <thead>
                     <tr>
                       <th>Row</th>
-                      <th>Include</th>
-                      <th>ID</th>
+                      <th><input type="checkbox" id="allFiltered" aria-label="Include all filtered students" /></th>
                       <th>Student Name</th>
+                      <th>ID</th>
                       <th>Group</th>
                       <th>Section</th>
                       <th>College</th>
@@ -144,14 +155,22 @@
                   <tbody id="rows"></tbody>
                 </table>
               </div>
-              <button id="clear" class="link">Clear Student Data</button>
+              <div class="bar"><div id="counts" aria-live="polite"></div>
+              <button id="clear" class="link">Clear Student Data</button></div>
             </div>
           </section>
-          <section>
-            <h2><span>03</span> Sheet design</h2>
-            <div id="design"></div>
-            <details>
-              <summary>Template</summary>
+          <div id="sheetDesign" hidden>
+            <section>
+              <h3>Writing area</h3>
+              <div class="grid" id="writing">
+                <label class="choice"><i></i>Lined<input type="radio" name="ruling" value="Lined" /></label>
+                <label class="choice"><i></i>Blank<input type="radio" name="ruling" value="Blank" /></label>
+              </div>
+            </section>
+            <section><h3>Page details</h3><div id="switches"></div></section>
+            <details id="advanced"><summary>Advanced settings</summary><section id="design"></section></details>
+            <details id="templates">
+              <summary>Templates</summary>
               <div class="actions">
                 <button id="save">Save Template</button><button id="load">Load Template</button
                 ><button id="exportDesign">Export JSON</button
@@ -163,25 +182,39 @@
               <p class="hint">Templates contain design settings only.</p>
             </details>
             <div id="designStatus" role="status"></div>
+            <div id="designError" role="alert"></div>
+          </div>
+          <section id="review" hidden>
+            <h3>Export summary</h3>
+            <dl>
+              <dt>Course</dt><dd id="titles"></dd>
+              <dt>Sheet</dt><dd id="format"></dd>
+              <dt>Versions</dt><dd id="versionReview"></dd>
+              <dt>Preview student</dt><dd id="person"></dd>
+            </dl>
+            <strong id="summary"></strong>
+            <div id="blocker" aria-live="polite"></div>
+            <div id="downloads">
+              <button class="primary" id="batch" disabled>
+                <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 4v12m-5-5 5 5 5-5M4 15v5h16v-5" /></svg>Download Selected as ZIP
+              </button>
+              <button id="single" disabled>Download Student PDF</button>
+            </div>
+            <p class="hint">Print on A4 portrait at actual size (100%). Your data stays on this device.</p>
           </section>
         </div>
         <section class="preview" aria-label="Sheet preview">
-          <div class="bar">
-            <h2>Live preview</h2>
-            <span class="pill" id="source">Sample data</span>
-          </div>
           <div class="toolbar">
             <div class="nav">
               <button id="prev" aria-label="Previous student" title="Previous student">‹</button
               ><select id="student" aria-label="Preview student"></select
               ><button id="next" aria-label="Next student" title="Next student">›</button>
             </div>
-            <div class="nav">
-              <button id="back" aria-label="Previous page" title="Previous page">‹</button
-              ><label class="page"
-                >Page <input type="number" min="1" id="page" value="1" aria-label="Page number" />
-                <span id="of"></span></label
-              ><button id="forward" aria-label="Next page" title="Next page">›</button>
+            <div class="nav magnify">
+              <button id="fit" title="Fit Page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></svg>Fit Page</button>
+              <select id="zoom" aria-label="Zoom">
+                <option value="0">Fit</option><option>75%</option><option>100%</option><option>125%</option><option>150%</option><option>200%</option>
+              </select>
             </div>
           </div>
           <div class="stage" tabindex="0" aria-label="Scrollable page">
@@ -189,41 +222,26 @@
             <div id="previewError" role="alert"></div>
           </div>
           <div class="bar zoom">
-            <span>A4 · 210 × 297 mm</span>
+            <span>A4 portrait</span>
             <div class="nav">
-              <button id="fit">Fit Page</button
-              ><label
-                >Zoom
-                <select id="zoom">
-                  <option value="0">Fit</option>
-                  <option>75%</option>
-                  <option>100%</option>
-                  <option>125%</option>
-                  <option>150%</option>
-                  <option>200%</option>
-                </select></label
-              >
+              <button id="back" aria-label="Previous page" title="Previous page">‹</button
+              ><label class="page"
+                 ><input type="number" min="1" id="page" value="1" aria-label="Page number" />
+                <span id="of"></span></label
+              ><button id="forward" aria-label="Next page" title="Next page">›</button>
             </div>
+            <span id="source">Sample data</span>
           </div>
         </section>
       </main>
     </fieldset>
     <footer>
       <div class="wrap bar">
-        <div>
-          <strong id="summary"></strong>
-          <div id="blocker" aria-live="polite">Loading local fonts…</div>
-          <div id="status" role="status"></div>
-          <div class="credit">Developed By Eng. Ahmed Gomaa</div>
-        </div>
-        <div class="actions" id="downloads">
-          <button id="single" disabled>Download Student PDF</button
-          ><button class="primary" id="batch" disabled>
-            <svg aria-hidden="true" viewBox="0 0 24 24">
-              <path d="M12 4v12m-5-5 5 5 5-5M4 15v5h16v-5" /></svg
-            >Download Selected as ZIP
-          </button>
-        </div>
+        <button id="previousStep" hidden></button>
+        <div class="credit">Developed By Eng. Ahmed Gomaa</div>
+        <div id="status" role="status">Loading local fonts…</div>
+        <strong id="selection"></strong>
+        <button class="primary" id="continue" disabled>Next: Students →</button>
         <div id="busy" hidden>
           <progress aria-label="Export progress"></progress> <button id="cancel">Cancel</button>
         </div>

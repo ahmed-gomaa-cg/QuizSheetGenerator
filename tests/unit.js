@@ -22,14 +22,31 @@ test('normalized headers, text IDs, zero values and duplicate names', () => {
   assert.deepEqual(errors, [])
   assert.deepEqual(students[0], { row: 4, id: '001', name: 'Name', group: '0', section: '0', college: '', course: 'Math' })
 })
-test('course alias, effective defaults and duplicates across colleges', () => {
+test('prefer unique explicit titles over generic aliases, never infer from codes or ties', () => {
+  const course = (...labels) => autoMap(labels.map((label, i) => ({ label, col: 'ABC'[i] }))).course
+  for (const alias of ['Course_Name', ' Subject NAME ', 'course-title', 'Module Name',
+    'اسم المادة', 'اسم المقرر', 'إسم المقرر الدراسي'])
+    assert.equal(course('Course', alias, 'Subject Code'), 'B')
+  for (const alias of ['Subject', 'Module', 'المادة', 'المقرر'])
+    assert.equal(course('Course Code', alias), 'B')
+  assert.equal(course('Course ID', 'Subject Code'), '')
+  assert.equal(course('Course', 'Course Name', 'Subject Name'), '')
+  assert.equal(course('Subject', 'المادة'), '')
+})
+test('mapped course is authoritative; college still defaults and does not separate duplicates', () => {
   const map = { ...mapping, ...Object.fromEntries(Object.entries(autoMap([
     { label: 'College', col: 'E' }, { label: ' Course ', col: 'F' },
   ])).filter(([, col]) => col)) }
   const rows = [row(2, '01'), row(9, '01')]
   rows[0].cells.set('E', { value: 'it' }).set('F', { value: 'Civil Law' })
   assert.match(validate(rows, map).errors.join(), /Row 9.*course/)
-  assert.match(validate(rows, map, { course: 'civil  LAW', college: 'BA' }).errors.join(), /Rows 2, 9/)
+  const missing = validate(rows, map, { course: 'Civil Law' })
+  assert.equal(missing.students[1].course, '')
+  assert.equal(missing.errors.length, 1)
+  assert.match(missing.errors[0], /Row 9, F.*F9/)
+  rows[1].cells.set('F', { value: ' civil  LAW ' })
+  assert.match(validate(rows, map, { college: 'BA' }).errors.join(), /Rows 2, 9.*Duplicate ID.*Civil Law/)
+  rows[1].cells.set('F', { value: 'Math' })
   const { students, errors } = validate(rows, map, { course: 'Math', college: 'BA' })
   assert.deepEqual(errors, [])
   assert.deepEqual(students.map((s) => [s.college, s.course]), [['IT', 'Civil Law'], ['BA', 'Math']])
@@ -41,8 +58,24 @@ test('ambiguous and formatted numeric IDs', () => {
   assert.equal(numeric('240123'), '00240123')
   for (const v of ['1234567890123456', '1E15', '1.2']) assert.throws(() => numeric(v))
 })
+test('unresolved course or ID never forms a duplicate pair', () => {
+  const rows = [row(2, '001'), row(3, '001')]
+  for (const r of rows) r.cells.set('E', { value: '  ' })
+  for (const course of ['', 'E']) {
+    const { errors } = validate(rows, { ...mapping, course })
+    assert.equal(errors.length, 2)
+    assert.doesNotMatch(errors.join(), /Duplicate/)
+  }
+  for (const field of ['A', 'E']) {
+    rows[0].cells.set('E', { value: 'Math' })
+    rows[1].cells.set('E', { value: 'Math' })
+    rows[0].cells.get(field).problem = 'Formula not supported'
+    assert.equal(validate(rows, { ...mapping, course: 'E' }).errors.length, 1)
+    delete rows[0].cells.get(field).problem
+  }
+})
 test('report all conflicting rows and missing fields', () => {
-  const { errors } = validate([row(2, ' 001'), row(8, '001', ''), row(9, '001')], mapping)
+  const { errors } = validate([row(2, ' 001'), row(8, '001', ''), row(9, '001')], mapping, { course: 'Math' })
   assert.match(errors.join(' '), /Row 8, B.*Rows 2, 8, 9, A/)
   assert.ok(validate([row(2, '1')], { ...mapping, id: 'B' }).errors.length)
   assert.ok(validate([], mapping).errors.length)

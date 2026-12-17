@@ -92,7 +92,7 @@ export function layout(d, quiz, student, page, measure) {
   if (d.version && student.version) details.push(['Version', student.version, d.dataSize, true])
   if (d.position === 'Inside Header') details.push(['', number, d.dataSize])
   const titles = []
-  if (first && d.course) titles.push(['Course Name', student.course || quiz.course])
+  if (first && d.course) titles.push(['Course Name', student.course ?? quiz.course])
   if (first && quiz.exam) titles.push(['Exam Name', quiz.exam])
   const rows = (first ? [identity, details] : [identity]).filter((row) => row.length)
   const band = (h - 2) / (rows.length + Number(!!titles.length) || 1)

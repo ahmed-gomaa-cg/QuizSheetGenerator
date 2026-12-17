@@ -8,6 +8,41 @@ import workbook from '../assets/Students.xlsx'
 
 const $ = (id) => document.getElementById(id)
 let readStudents, readDesign, job
+const steps = [...document.querySelectorAll('nav button')]
+const titles = ['Set up your quiz', 'Students', 'Design your sheet', 'Review & export']
+let current = 0
+function go(index) {
+  if (job || !readStudents) return
+  current = index
+  document.body.dataset.step = index + 1
+  steps.forEach((step, i) => {
+    $(step.getAttribute('aria-controls')).hidden = i !== index
+    step.classList.toggle('past', i < index)
+    if (i === index) step.setAttribute('aria-current', 'step')
+    else step.removeAttribute('aria-current')
+  })
+  $('progress').textContent = `STEP 0${index + 1} / 04`
+  $('heading').textContent = titles[index]
+  $('previousStep').hidden = !index
+  $('previousStep').textContent = index ? `‹  Back to ${steps[index - 1].lastChild.textContent}` : ''
+  $('continue').hidden = index === 3
+  $('continue').textContent = ['Next: Students →', 'Next: Sheet Design →', 'Review export →', ''][index]
+  refresh()
+  $('heading').focus({ preventScroll: true })
+  window.scrollTo(0, 0)
+}
+steps.forEach((step, i) => step.onclick = () => go(i))
+$('previousStep').onclick = () => go(current - 1)
+$('continue').onclick = () => go(current + 1)
+$('fixCourse').onclick = () => {
+  go(0)
+  $('course').focus()
+}
+$('theme').onclick = () => {
+  const dark = document.documentElement.classList.toggle('dark')
+  $('theme').setAttribute('aria-pressed', String(dark))
+}
+
 function refresh(keepStatus = false) {
   if (!readStudents || job) return
   if (keepStatus !== true) $('status').textContent = ''
@@ -17,7 +52,7 @@ function refresh(keepStatus = false) {
     marks = $('marks').value.trim(),
     pages = $('pages').valueAsNumber
   const errors = {
-    course: roster.needsCourse ? 'Enter a default course for rows without one.' : '',
+    course: roster.needsCourse ? 'Map the Excel course column or enter one course for all rows.' : '',
     marks: Number.isFinite(+marks) && +marks > 0 ? '' : 'Enter a positive number.',
     pages: Number.isSafeInteger(pages) && pages > 0 ? '' : 'Enter a positive whole number.',
   }
@@ -41,6 +76,18 @@ function refresh(keepStatus = false) {
   const quizError = Object.values(errors).some(Boolean) ? 'Complete the quiz setup.' : ''
   const problem = reason || issue || quizError || roster.problem
   const quantity = (n, unit) => `${n} ${unit}${n === 1 ? '' : 's'}`
+  const courses = new Set(roster.students.map(s => s.course).filter(Boolean))
+  const title = courses.size > 1 ? quantity(courses.size, 'course') : [...courses][0] || course
+  $('context').textContent = current === 0 ? 'Enter your quiz details and check the live A4 preview.' :
+    [title, quiz.exam, quiz.marks && `${marks} marks`, !errors.pages && quantity(pages, 'page')].filter(Boolean).join('   ·   ')
+  $('fixCourse').hidden = !roster.needsCourse
+  $('courseHint').hidden = $('course').disabled
+  $('titles').textContent = title || 'Not specified'
+  $('format').textContent = design ? `A4 portrait · ${design.ruling}` : 'Check Sheet Design'
+  $('versionReview').textContent = $('multiple').value === 'Yes' ? $('mode').selectedOptions[0].text : 'Off'
+  $('person').textContent = roster.selected ? `${roster.selected.name} · ${roster.selected.id}` : 'None'
+  $('designError').textContent = reason
+  $('selection').textContent = `${quantity(count, 'student')} selected` + (errors.pages ? '' : `  ·  ${quantity(count * pages, 'page')}`)
   $('summary').textContent = errors.pages
     ? quantity(count, 'student')
     : `${quantity(count, 'student')} × ${quantity(pages, 'page')} · ${quantity(count, 'PDF')} · ${quantity(count * pages, 'page')} total`
@@ -56,6 +103,7 @@ async function run(batch) {
   const students = batch ? roster.students : [roster.selected]
   const snapshot = structuredClone({ quiz, design, students })
   job = new AbortController()
+  for (const button of [...steps, $('previousStep')]) button.disabled = true
   $('workspace').disabled = true
   $('downloads').hidden = true
   $('busy').hidden = false
@@ -76,6 +124,7 @@ async function run(batch) {
       : `Export stopped. ${error.message}`
   } finally {
     job = null
+    for (const button of [...steps, $('previousStep')]) button.disabled = false
     $('workspace').disabled = false
     $('downloads').hidden = false
     $('busy').hidden = true
@@ -111,8 +160,9 @@ fonts()
     $('cancel').onclick = () => job?.abort()
     refresh()
     $('workspace').disabled = false
+    $('continue').disabled = false
   })
   .catch(() => {
-    $('blocker').textContent =
+    $('status').textContent =
       'Startup failed. Extract the full ZIP and open index.html in Chrome or Edge.'
   })

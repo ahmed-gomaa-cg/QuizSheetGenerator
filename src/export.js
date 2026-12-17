@@ -11,8 +11,8 @@ export async function generate({ quiz, design, students }, batch, signal, progre
     names = []
   const total = students.length
   if (!total || total > 65535) throw Error('Use a roster with 1–65,535 students.')
-  const courses = new Set(students.map((s) => s.course || quiz.course))
-  if (courses.has('')) throw Error('Every selected row needs a course.')
+  if (students.some((s) => !s.course)) throw Error('Every selected row needs a course.')
+  const courses = new Set(students.map((s) => s.course))
   const archive = archiveName(courses.size === 1 ? [...courses][0] : 'Multiple Courses')
   let last = 0,
     size = 0,

@@ -52,25 +52,44 @@ page.on('request', (r) => {
 page.on('requestfailed', (r) => errors.push(r.url()))
 page.on('download', (d) => downloads.push(d.suggestedFilename()))
 page.setDefaultTimeout(7500)
-const el = (id) => page.locator('#' + id),
-  click = (id) => el(id).click(),
-  fill = (id, v) => el(id).fill(v),
-  choose = (id, v) => el(id).selectOption(v)
+const el = (id) => page.locator('#' + id)
+async function step(panel) {
+  if (await el(panel).isHidden()) await page.locator(`nav button[aria-controls="${panel}"]`).click()
+  assert.ok(await el(panel).isVisible())
+}
+async function reveal(control) {
+  const panel = await control.evaluate(node => node.closest('.settings > [id]')?.id)
+  if (panel) await step(panel)
+  const closed = control.locator('xpath=ancestor::details[not(@open)]')
+  while (await closed.count()) await closed.first().locator(':scope > summary').click()
+  return control
+}
+const click = async id => (await reveal(el(id))).click(),
+  fill = async (id, v) => (await reveal(el(id))).fill(v),
+  choose = async (id, v) => (await reveal(el(id))).selectOption(v)
 const block = async () => assert.ok(await el('batch').isDisabled(), 'Expected blocked batch')
 const ready = async () => assert.ok(await el('batch').isEnabled(), await el('blocker').innerText())
 const paper = () => el('paper').getAttribute('aria-label')
 const versions = page.locator('#assignments input')
 async function assign(list) {
+  await step('setup')
   assert.equal(await versions.count(), list.length)
   for (const [i, v] of list.entries()) await versions.nth(i).fill(v)
 }
 async function upload(file = 'Sample.xlsx') {
-  await el('file').setInputFiles(file)
+  await step('students')
+  const [picker] = await Promise.all([page.waitForEvent('filechooser'), click('upload')])
+  await picker.setFiles(file)
   await page.waitForFunction(
     () =>
       !document.querySelector('#workbook').hidden ||
       document.querySelector('#importStatus').textContent.startsWith('Cannot'),
   )
+}
+async function uploadLegacy(file) {
+  await upload(file)
+  await fill('course', 'Fluid Mechanics')
+  await step('students')
 }
 async function download(id, name) {
   if (id === 'batch') await ready()
@@ -109,9 +128,69 @@ try {
   await fill('marks', '20')
   await fill('pages', '3')
   await fill('exam', 'Midterm')
-  await upload(join(dir, 'MultiCourse.xlsx'))
+  await el('continue').press('Enter')
+  assert.ok(await el('students').isVisible())
+  const dataTransfer = await page.evaluateHandle(bytes => {
+    const data = new DataTransfer()
+    data.items.add(new File([Uint8Array.from(bytes)], 'MultiCourse.xlsx'))
+    return data
+  }, [...files['MultiCourse.xlsx']])
+  await el('drop').dispatchEvent('dragover', { dataTransfer })
+  assert.ok(await el('drop').evaluate(node => node.classList.contains('dragging')))
+  await el('drop').dispatchEvent('drop', { dataTransfer })
+  await dataTransfer.dispose()
+  await page.locator('#rows tr').nth(5).waitFor()
   await ready()
   assert.match(await paper(), /IT Data Structures Midterm/)
+  const capture = async name => {
+    await page.evaluate(() => Promise.all(document.getAnimations().map(a => a.finished)))
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), name)
+    await page.screenshot({ path: join(dir, name + '.png') })
+  }
+  await page.setViewportSize({ width: 1360, height: 900 })
+  await click('previousStep')
+  assert.equal(await el('exam').inputValue(), 'Midterm')
+  await capture('1-setup')
+  await click('continue')
+  await capture('2-students')
+  const light = await page.locator('body').evaluate(node => getComputedStyle(node).color)
+  await click('theme')
+  assert.equal(await el('theme').getAttribute('aria-pressed'), 'true')
+  await capture('2-students-dark')
+  assert.notEqual(await page.locator('body').evaluate(node => getComputedStyle(node).color), light)
+  await click('allFiltered')
+  await block()
+  await click('allFiltered')
+  await click('include-2')
+  await fill('search', 'Noah')
+  await click('continue')
+  assert.ok(await el('sheetDesign').isVisible())
+  await page.getByLabel('Blank', { exact: true }).check()
+  await click('previousStep')
+  assert.equal(await el('search').inputValue(), 'Noah')
+  await fill('search', '')
+  assert.ok(!await el('include-2').isChecked())
+  await click('include-2')
+  await page.locator('#rows button').first().click()
+  await click('theme')
+  await click('continue')
+  assert.ok(await page.getByLabel('Blank', { exact: true }).isChecked())
+  await page.getByLabel('Lined', { exact: true }).check()
+  await page.getByRole('button', { name: 'Increase Line spacing (mm)' }).click()
+  assert.equal(await el('design-spacing').inputValue(), '9')
+  await page.getByRole('button', { name: 'Decrease Line spacing (mm)' }).click()
+  assert.equal(await el('design-spacing').inputValue(), '8')
+  await capture('3-design')
+  await page.setViewportSize({ width: 1280, height: 720 })
+  await capture('laptop-design')
+  await step('students')
+  await capture('laptop-students')
+  await click('continue')
+  await page.setViewportSize({ width: 1360, height: 900 })
+  await click('continue')
+  assert.ok(await el('review').isVisible())
+  await capture('4-export')
+  console.log('PASS keyboard, drop, theme, selection, back navigation, ruling and four populated steps')
   const mixed = unzipSync((await download('batch', 'Multiple Courses.zip')).bytes)
   assert.equal(Object.keys(mixed).length, 6)
   for (const [suffix, college, course] of [['', 'IT', 'Data Structures'], [' (2)', 'BA', 'Business Analytics']]) {
@@ -161,26 +240,60 @@ try {
   assert.match(await paper(), /Noah Lake/)
   assert.deepEqual(Object.keys(unzipSync((await download('batch', 'Data Structures.zip')).bytes)), ['Noah Lake - 000102.pdf'])
   await choose('multiple', 'No')
+  const courseMap = page.locator('#mapping select[name=course]')
+  const fullID = '0001234567890123456'
+  const student = [fullID, ...sample[0].slice(1)]
+  for (const header of ['Subject', 'اسم المقرر الدراسي']) {
+    await upload(fixture([[...student, 'Math'], [...student, 'الفيزياء']], false, [header]))
+    await ready()
+    assert.equal(await courseMap.inputValue(), 'E')
+    assert.ok((await el('courseSource').innerText()).includes(`Excel: E · ${header}`))
+    assert.ok(await el('course').isDisabled())
+    assert.equal(await el('course').inputValue(), '')
+    const files = unzipSync((await download('batch', 'Multiple Courses.zip')).bytes)
+    assert.equal(Object.keys(files).length, 2)
+    for (const [suffix, title] of [['', 'Math'], [' (2)', 'الفيزياء']]) {
+      const pages = await inspect(files[`${student[1]} - ${fullID}${suffix}.pdf`], 3)
+      assert.deepEqual(pages[0].labels.slice(0, 3), ['20', title, 'Midterm'])
+      for (const p of pages) assert.ok(p.labels.includes(fullID) && p.labels.includes('أحمد محمد علي'))
+    }
+    await choose('filterCourse', 'الفيزياء')
+    assert.match(await paper(), /الفيزياء Midterm/)
+    const filtered = unzipSync((await download('batch', 'الفيزياء.zip')).bytes)
+    assert.equal(Object.keys(filtered).length, 1)
+    assert.equal((await inspect(Object.values(filtered)[0], 3))[0].labels.join(' '), await paper())
+  }
+  console.log('PASS English and Arabic Excel headers, repeated full ID, PDF titles and filtered ZIP')
   await upload(fixture([[...sample[0], 'it', 'Math'], [...sample[0], '', '']], false, ['College', 'Course']))
   assert.equal(await el('filterCollege').inputValue(), '')
   assert.match(await el('counts').innerText(), /2 selected/)
   await block()
-  assert.match(await el('rowsError').innerText(), /Row 3.*course/)
-  await fill('course', 'math')
+  assert.match(await el('rowsError').innerText(), /Row 3, F.*course.*F3/)
+  assert.equal(await el('courseError').innerText(), '')
+  await (await reveal(courseMap)).selectOption('')
   await block()
-  assert.match(await el('rowsError').innerText(), /Rows 2, 3.*Duplicate ID/)
-  await fill('course', 'Physics')
+  assert.doesNotMatch(await el('rowsError').innerText(), /Duplicate/)
+  await fill('course', 'Math')
+  await block()
+  assert.match(await el('rowsError').innerText(), /Rows 2, 3.*Duplicate ID.*Math/)
+  await (await reveal(courseMap)).selectOption('F')
+  await block()
+  assert.equal(await el('course').inputValue(), '')
+  assert.doesNotMatch(await el('rowsError').innerText(), /Duplicate/)
+  await upload(fixture([[...sample[0], 'Math'], [...sample[0], ' math ']], false, ['المادة']))
+  await block()
+  assert.match(await el('rowsError').innerText(), /Rows 2, 3.*Duplicate ID.*Math/)
+  await upload(fixture([[...sample[0], 'Math'], [...sample[0], 'Physics']], false, ['Other']))
+  await block()
+  await (await reveal(courseMap)).selectOption('E')
   await choose('college', 'BA')
   await ready()
   await click('next')
   assert.match(await paper(), /BA Physics Midterm/)
-  await page.locator('#mapping select[name=course]').selectOption('')
-  await block()
-  await page.locator('#mapping select[name=course]').selectOption('F')
-  await ready()
   await click('clear')
   await choose('college', '')
-  await fill('course', '')
+  assert.ok(await el('course').isEnabled())
+  assert.match(await el('courseSource').innerText(), /manual/)
   await fill('exam', '')
   console.log('PASS footer, six headers, mixed courses, collisions, circle, exam, filters, scoped versions, ZIP content, defaults, duplicates and reset')
   await choose('multiple', 'Yes')
@@ -189,6 +302,8 @@ try {
   await choose('multiple', 'No')
   await upload()
   assert.equal(await page.locator('#rows tr').count(), 4)
+  await click('fixCourse')
+  assert.ok(await el('course').evaluate(node => node === document.activeElement))
   await fill('course', 'Fluid Mechanics')
   await fill('marks', '-5')
   await block()
@@ -238,7 +353,7 @@ try {
   writeFileSync(join(dir, 'Example.zip'), example.bytes)
   writeFileSync(join(dir, 'Arabic.pdf'), sampleFiles[`${sample[0][1]} - ${sample[0][0]}.pdf`])
   writeFileSync(join(dir, 'Mixed.pdf'), sampleFiles[`${sample[2][1]} - ${sample[2][0]}.pdf`])
-  await upload()
+  await uploadLegacy()
   await block()
   assert.equal(await versions.first().inputValue(), '')
   await assign(['1', 'Model B', 'V3'])
@@ -251,7 +366,7 @@ try {
     example.bytes.length,
     'bytes',
   )
-  await upload(
+  await uploadLegacy(
     fixture([
       sample[0],
       [],
@@ -268,11 +383,13 @@ try {
   await upload('assets/Students.xlsx')
   await block()
   assert.match(await el('rowsError').innerText(), /No student rows/)
-  await upload(fixture(sample, true))
+  await uploadLegacy(fixture(sample, true))
   await ready()
   await choose('sheet', { label: 'جامعة' })
   await block()
-  await page.locator('select[name=name]').selectOption('A')
+  assert.equal(await el('course').inputValue(), '')
+  await fill('course', 'Fluid Mechanics')
+  await (await reveal(page.locator('select[name=name]'))).selectOption('A')
   await page.locator('select[name=id]').selectOption('B')
   await ready()
   assert.match(await paper(), /00240123/)
@@ -288,11 +405,11 @@ try {
     ['0002', long, 'B', '0'],
     ['0003', 'مريم Ali حسن', 'A', '3'],
   ]
-  await upload(fixture(names))
+  await uploadLegacy(fixture(names))
   await checkZip((await download('batch', zip)).bytes, names, 3)
   await upload(fixture([['1', '<img src=x onerror=alert()>', 'A', '3']]))
   assert.equal(await page.locator('#rows img').count(), 0)
-  await upload(fixture([sample[0], ['1', 'W'.repeat(300), 'A', '3']]))
+  await uploadLegacy(fixture([sample[0], ['1', 'W'.repeat(300), 'A', '3']]))
   const before = downloads.length
   await click('batch')
   await page.waitForFunction(() => document.querySelector('#status').textContent.includes('Row 3'))
@@ -300,14 +417,27 @@ try {
   console.log(
     'PASS invalid, empty, corrupt, formulas, precision, manual Arabic mapping, zero format, long/mixed and duplicate names, safe text, overflow preflight',
   )
-  await upload()
+  await uploadLegacy()
   await page.setViewportSize({ width: 390, height: 844 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await fill('search', '00240125')
+  assert.match(await paper(), /مريم Ali حسن/)
+  await fill('search', '')
+  await page.locator('#rows button').first().click()
+  await capture('mobile-students')
   await page.screenshot({ path: join(dir, 'mobile.png'), fullPage: true })
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth))
+  for (const panel of ['sheetDesign', 'review', 'setup']) {
+    await step(panel)
+    await capture('mobile-' + panel)
+    assert.equal(await page.evaluate(() => document.getAnimations().length), 0)
+  }
+  await page.setViewportSize({ width: 320, height: 640 })
+  for (const panel of ['setup', 'students', 'sheetDesign', 'review']) {
+    await step(panel)
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), panel)
+  }
   await page.setViewportSize({ width: 1440, height: 960 })
-  await page
-    .locator('.settings section:last-child details')
-    .evaluateAll((nodes) => nodes.forEach((node) => (node.open = true)))
   await fill('design-diameter', '35')
   await block()
   await fill('design-main', '42')
@@ -335,7 +465,7 @@ try {
   assert.equal(custom[0].labels.join(' '), await paper())
   assert.match(custom[0].raw, / w 14 64 m 196 64 l S/)
   await click('reset')
-  await choose('design-ruling', 'Blank')
+  await page.getByLabel('Blank', { exact: true }).check()
   await click('design-grade')
   await click('design-frame')
   await click('design-course')
@@ -378,8 +508,12 @@ try {
   await click('clear')
   await block()
   assert.doesNotMatch(await paper(), /00240123/)
-  await upload(fixture(large))
+  await uploadLegacy(fixture(large))
   await ready()
+  assert.equal(await page.locator('#rows .avatar').count(), 200)
+  await page.locator('#rows button').last().click()
+  assert.ok((await paper()).includes(large.at(-1)[0]))
+  await page.locator('#rows button').first().click()
   assert.match(await el('summary').innerText(), /600 pages/)
   const n = downloads.length
   await click('batch')

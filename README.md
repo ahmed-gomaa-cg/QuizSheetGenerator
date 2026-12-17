@@ -12,9 +12,24 @@ For classroom use, extract **Quiz-Sheet-Generator.zip** and open **index.html** 
 
 The [Pages workflow](.github/workflows/pages.yml) runs `npm ci` and `npm run build` on Ubuntu with Node.js 24. It then copies `Quiz-Sheet-Generator.zip` into `dist/` and publishes only that directory. The app uses relative asset paths, so no base URL configuration is required.
 
+## Four-step workflow
+
+Use the step buttons or Back and Next. Moving between steps keeps your edits, selection and preview. The moon/sun button changes the interface for this session, not the printed sheet. The app respects reduced-motion preferences.
+
+1. **Quiz Setup** — enter marks and page count. Leave Course Name empty if the workbook supplies it. You can go straight to Students without completing setup.
+2. **Students** — drop an `.xlsx` file (up to 25 MB) in the upload area or choose **Upload Excel**. Open **Column mapping** for the worksheet and field selectors. Click a checked student's name to preview their sheet. Return to Quiz Setup to assign versions after filtering.
+3. **Sheet Design** — choose Lined or Blank, adjust spacing, margins and page details, then expand **Advanced settings** or **Templates** as needed. Fit Page and Zoom affect the preview only.
+4. **Export** — review the selection and download a student PDF or the selected ZIP. Cancel stops generation before download. Check the status bar before retrying.
+
 ## Rosters and downloads
 
-Use **Download Excel Template** or open `Students.xlsx`. Keep ID (text), Student Name, Group and Section. The optional College (IT or BA) and Course Name (also recognized as Course) columns can be mapped manually. Nonblank cells override quiz defaults. A course is required for every row; a blank college hides the circle when there is no default. Four-column rosters still work with a default course. IDs may repeat across courses, not within a course, even across colleges. Resolve reported rows before downloading.
+Use **Download Excel Template** or open `Students.xlsx`. Keep ID as text to preserve leading zeros and long IDs. Student Name, Group and Section are also required. A blank or absent College (IT or BA) uses the quiz default, or hides the circle if none is set.
+
+Check **Column mapping** after upload. Explicit titles such as Course Name, Course_Name, Course Title, Subject Name, Module Name, اسم المادة and اسم المقرر الدراسي take priority over Course, Subject, Module, المادة and المقرر. Codes are not guessed. If several headers tie or the title is unfamiliar, select the correct column manually.
+
+**Quiz setup** shows the mapped Excel column and disables manual entry. Every row must contain its own course. Fill missing cells at the reported Excel addresses and upload again. For a four-column roster without a course column, use **Manual course** and enter one title for all rows. Replacing a loaded workbook, switching sheets, mapping a course column or clearing student data clears the manual title.
+
+The same full ID can appear in different courses. Each row gets its own PDF. Within one course, repeated IDs are errors even across colleges. Course comparison ignores case and extra whitespace. Check the course and all reported rows before downloading.
 
 Set Total Marks and Pages per Student. Optional Exam Name appears beside the course; the college circle and both titles are first-page only. Try `MultiCourse.xlsx` with 20 marks, 3 pages and Midterm. Maya Reed appears in two courses. The mixed ZIP keeps both PDFs with a numeric suffix on the second filename.
 

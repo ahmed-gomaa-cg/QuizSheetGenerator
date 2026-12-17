@@ -57,6 +57,9 @@ export function studentPanel(change) {
       (s) => s.id.toLowerCase().includes(query) || s.name.toLowerCase().includes(query),
     )
     visible = shown.filter((s) => !excluded.has(s.row))
+    $('allFiltered').disabled = !filtered.length
+    $('allFiltered').checked = !!filtered.length && included.length === filtered.length
+    $('allFiltered').indeterminate = included.length > 0 && included.length < filtered.length
     $('rows').replaceChildren()
     $('student').replaceChildren()
     $('student').disabled = !visible.length
@@ -78,11 +81,17 @@ export function studentPanel(change) {
       }
       check.id = `include-${s.row}`
       tr.insertCell().append(check)
-      button.textContent = s.id || 'Select'
+      const avatar = document.createElement('span'), name = document.createElement('bdi')
+      avatar.className = 'avatar'
+      avatar.setAttribute('aria-hidden', 'true')
+      avatar.textContent = s.name.split(/\s+/).slice(0, 2).map(word => [...word][0]).join('').toUpperCase()
+      name.textContent = s.name || 'Select'
+      button.append(avatar, name)
+      button.setAttribute('aria-label', `Preview ${s.name} — ${s.id}`)
       button.disabled = !check.checked
       button.onclick = () => select(visible.indexOf(s))
       tr.insertCell().append(button)
-      for (const field of ['name', 'group', 'section', 'college', 'course']) {
+      for (const field of ['id', 'group', 'section', 'college', 'course']) {
         const cell = tr.insertCell()
         cell.dir = 'auto'
         cell.textContent = s[field]
@@ -118,6 +127,14 @@ export function studentPanel(change) {
     }
     updateSelection(reset)
   }
+  function courseSource(column) {
+    const input = $('course')
+    input.disabled = !!column
+    if (column) input.value = ''
+    input.placeholder = column ? 'Read from each Excel row' : 'e.g. Fluid Mechanics'
+    $('courseSource').textContent = column
+      ? `Course Name — Excel: ${column}` : 'Course Name (manual, all rows)'
+  }
   function mapColumns(reset = true) {
     const mapping = Object.fromEntries(
       [...$('mapping').querySelectorAll('select')].map((el) => [el.name, el.value]),
@@ -126,6 +143,8 @@ export function studentPanel(change) {
       for (const opt of el.options)
         opt.disabled =
           !!opt.value && opt.value !== el.value && Object.values(mapping).includes(opt.value)
+    const courseSelect = $('mapping').querySelector('select[name=course]')
+    courseSource(mapping.course && courseSelect.selectedOptions[0].textContent)
     ;({ students, errors } = validate(sheet.rows, mapping, {
       course: $('course').value, college: $('college').value,
     }))
@@ -134,15 +153,16 @@ export function studentPanel(change) {
   }
   function chooseSheet() {
     try {
+      if (sheet) $('course').value = ''
       sheet = book.read($('sheet').selectedIndex)
       const mapping = autoMap(sheet.headers)
       $('mapping').replaceChildren()
       for (const [name, title] of Object.entries(fields)) {
         const label = document.createElement('label'),
           select = document.createElement('select')
-        label.textContent = title + (optional.has(name) ? ' (optional)' : '')
+        label.textContent = title + (name === 'college' ? ' (optional)' : '')
         select.name = name
-        select.add(new Option(optional.has(name) ? 'Use default' : 'Choose column', ''))
+        select.add(new Option(name === 'course' ? 'Manual course' : optional.has(name) ? 'Use default' : 'Choose column', ''))
         for (const h of sheet.headers) select.add(new Option(`${h.col} · ${h.label}`, h.col))
         select.value = mapping[name]
         select.onchange = () => mapColumns()
@@ -150,12 +170,15 @@ export function studentPanel(change) {
         $('mapping').append(label)
       }
       mapColumns()
+      $('columns').open = !students.length && !!sheet.rows.length
     } catch {
       clear('Cannot read this worksheet. Save an unprotected .xlsx with values only and upload again.')
     }
   }
   function clear(message = '') {
     revision++
+    if (sheet || !message) $('course').value = ''
+    courseSource('')
     book = sheet = selected = null
     students = []
     errors = []
@@ -182,8 +205,20 @@ export function studentPanel(change) {
     updateSelection()
   }
   $('upload').onclick = () => $('file').click()
-  $('file').onchange = async () => {
-    const file = $('file').files[0]
+  $('allFiltered').onchange = () => $($('allFiltered').checked ? 'selectAll' : 'clearSelection').click()
+  $('file').onchange = () => load($('file').files[0])
+  const drop = $('drop')
+  document.ondragover = document.ondrop = event => event.preventDefault()
+  drop.ondragover = () => drop.classList.add('dragging')
+  drop.ondragleave = event => {
+    if (!drop.contains(event.relatedTarget)) drop.classList.remove('dragging')
+  }
+  drop.ondrop = event => {
+    event.preventDefault()
+    drop.classList.remove('dragging')
+    if (!$('workspace').disabled) load(event.dataTransfer.files[0])
+  }
+  async function load(file) {
     if (!file) return
     clear('Reading workbook…')
     const ticket = revision
@@ -217,7 +252,7 @@ export function studentPanel(change) {
     const missing = [...buckets].filter(([key]) => !values.get(key)).map(([, g]) => g.label)
     return {
       loaded: !!sheet,
-      needsCourse: students.some((s) => !s.course),
+      needsCourse: !$('course').disabled && students.some((s) => !s.course),
       students: included.map((s) => assigned(s, mode, values)),
       selected: selected && assigned(selected, mode, values),
       problem:
