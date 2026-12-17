@@ -17,10 +17,24 @@ const row = (row, id, name = 'Name') => ({
   cells: new Map([id, name, '0', '0'].map((value, i) => ['ABCD'[i], { value }])),
 })
 test('normalized headers, text IDs, zero values and duplicate names', () => {
-  assert.deepEqual(mapping, { id: 'A', name: 'B', group: 'C', section: 'D' })
-  const { students, errors } = validate([row(4, ' 001 '), row(7, '002')], mapping)
+  assert.deepEqual(mapping, { id: 'A', name: 'B', group: 'C', section: 'D', college: '', course: '' })
+  const { students, errors } = validate([row(4, ' 001 '), row(7, '002')], mapping, { course: 'Math' })
   assert.deepEqual(errors, [])
-  assert.deepEqual(students[0], { row: 4, id: '001', name: 'Name', group: '0', section: '0' })
+  assert.deepEqual(students[0], { row: 4, id: '001', name: 'Name', group: '0', section: '0', college: '', course: 'Math' })
+})
+test('course alias, effective defaults and duplicates across colleges', () => {
+  const map = { ...mapping, ...Object.fromEntries(Object.entries(autoMap([
+    { label: 'College', col: 'E' }, { label: ' Course ', col: 'F' },
+  ])).filter(([, col]) => col)) }
+  const rows = [row(2, '01'), row(9, '01')]
+  rows[0].cells.set('E', { value: 'it' }).set('F', { value: 'Civil Law' })
+  assert.match(validate(rows, map).errors.join(), /Row 9.*course/)
+  assert.match(validate(rows, map, { course: 'civil  LAW', college: 'BA' }).errors.join(), /Rows 2, 9/)
+  const { students, errors } = validate(rows, map, { course: 'Math', college: 'BA' })
+  assert.deepEqual(errors, [])
+  assert.deepEqual(students.map((s) => [s.college, s.course]), [['IT', 'Civil Law'], ['BA', 'Math']])
+  rows[1].cells.set('E', { value: 'Other' })
+  assert.match(validate(rows, map).errors.join(), /Row 9, E/)
 })
 test('ambiguous and formatted numeric IDs', () => {
   const numeric = (value) => readID({ numeric: true, value, format: '00000000' })
@@ -47,14 +61,27 @@ test('active mode and composite keys isolate equal sections', () => {
     assert.equal(assigned(students[0], 'none', values).version, '')
   }
 })
-const sheet = (page, d = {}) =>
+const sheet = (page, d = {}, name = 'Name') =>
   layout(
     { ...defaults, ...d },
     { course: 'Course', pages: 3, marks: '20' },
-    { name: 'Name', id: '001', group: 'A', section: '3' },
+    { name, id: '001', group: 'A', section: '3' },
     page,
     (v, size) => ({ w: (v.length * size) / 6, h: size / 4 }),
   )
+test('student names on first and subsequent sheets use at most three words', () => {
+  for (const [name, expected] of [
+    ['أحمد محمد علي إبراهيم', 'أحمد محمد علي'],
+    ['  مريم\tAli  حسن\u00a0سالم عمر', 'مريم Ali حسن'],
+    ['مريم Ali حسن', 'مريم Ali حسن'],
+    ['Sara  Ahmed', 'Sara  Ahmed'],
+    ['Omar', 'Omar'],
+  ]) {
+    for (const page of [1, 2]) {
+      assert.equal(sheet(page, {}, name).find((item) => item.field === 'Student Name').value, expected)
+    }
+  }
+})
 test('default geometry and safe footer positions', () => {
   for (const p of [1, 2]) {
     const items = sheet(p),

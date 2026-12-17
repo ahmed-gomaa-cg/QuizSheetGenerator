@@ -39,7 +39,7 @@ export async function checkZip(bytes, students, count, versions = [], course = '
       const expected = [
         ...(!i ? ['20', course] : []),
         'Student Name:',
-        name,
+        name.trim().split(/\s+/, 3).join(' '),
         'Student ID:',
         id,
         ...(!i ? ['Group:', group, 'Section:', section] : []),

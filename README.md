@@ -12,6 +12,14 @@ For classroom use, extract **Quiz-Sheet-Generator.zip** and open **index.html** 
 
 The [Pages workflow](.github/workflows/pages.yml) runs `npm ci` and `npm run build` on Ubuntu with Node.js 24. It then copies `Quiz-Sheet-Generator.zip` into `dist/` and publishes only that directory. The app uses relative asset paths, so no base URL configuration is required.
 
+## Rosters and downloads
+
+Use **Download Excel Template** or open `Students.xlsx`. Keep ID (text), Student Name, Group and Section. The optional College (IT or BA) and Course Name (also recognized as Course) columns can be mapped manually. Nonblank cells override quiz defaults. A course is required for every row; a blank college hides the circle when there is no default. Four-column rosters still work with a default course. IDs may repeat across courses, not within a course, even across colleges. Resolve reported rows before downloading.
+
+Set Total Marks and Pages per Student. Optional Exam Name appears beside the course; the college circle and both titles are first-page only. Try `MultiCourse.xlsx` with 20 marks, 3 pages and Midterm. Maya Reed appears in two courses. The mixed ZIP keeps both PDFs with a numeric suffix on the second filename.
+
+Combine College, Course, Group and Section under **Download filters**. Check individual rows or select/clear all filtered rows. Reset filters removes restrictions but preserves checkboxes. Search only narrows the table and preview, not the ZIP or bulk-selection actions. Assign versions for included groups or group/section pairs. Review the PDF count, then download the previewed student or **Download Selected as ZIP**. Replacing the roster, worksheet or mapping resets selection and assignments.
+
 ## Developer setup
 
 Use a recent Node.js with npm and an installed Google Chrome stable (Playwright channel `chrome`). Tested versions and results are in [TEST-REPORT.md](TEST-REPORT.md). From the project root on Windows:
@@ -22,7 +30,7 @@ npm.cmd run build
 npm.cmd test
 ```
 
-Only dependency installation requires registry access or a populated npm cache. Versions are locked in `package-lock.json`. Build uses esbuild to produce one classic browser script with data-URL font faces and an embedded copy of the workbook. It writes `dist/` plus `Quiz-Sheet-Generator.zip` from an explicit list of six files. Equal outputs are not rewritten. Do not edit generated files; rebuild after editing source. No publication step is required.
+Only dependency installation requires registry access or a populated npm cache. Versions are locked in `package-lock.json`. Build uses esbuild to produce one classic browser script with data-URL font faces and an embedded copy of the workbook. It writes `dist/` plus `Quiz-Sheet-Generator.zip` from an explicit list of seven files. Equal outputs are not rewritten. Do not edit generated files; rebuild after editing source. No publication step is required.
 
 `npm.cmd test` runs Node unit tests and then tests the **existing release ZIP**, so build first. It extracts to a unique folder under the OS temp directory with Arabic characters and spaces, runs real Chrome headlessly with an offline browser context, and prints results, timing, browser and temporary path. Screenshots, fixture downloads, inspected PDFs and generated ZIPs stay there for review, not in the project. Test input is synthetic. `node tests/spike.js` separately reproduces the initial mixed-script offline PDF proof.
 
@@ -41,6 +49,6 @@ The only persistent application state is an explicitly saved versioned design. T
 
 ## Sample and licenses
 
-`assets/Students.xlsx` is the blank template. `Sample.xlsx` and `Example.zip` are separate from the distribution. To reproduce the example, use **Fluid Mechanics**, **20**, **3** pages, **Yes → Assign by Section**, **V1** for A/3, **V2** for A/4 and **V3** for B/3. `First.png` and `Next.png` are renders of the first student's PDF. `tools/workbooks.py` records the generation of both workbooks with openpyxl; it is not run by build or tests. Run it only in a separate empty staging directory containing an `assets` subdirectory if you want to regenerate them.
+`assets/Students.xlsx` is the blank template. `MultiCourse.xlsx` is a synthetic example in the distribution. The legacy `Sample.xlsx` and `Example.zip` are separate from the distribution. To reproduce the legacy example, use **Fluid Mechanics**, **20**, **3** pages, **Yes → Assign by Section**, **V1** for A/3, **V2** for A/4 and **V3** for B/3. `First.png` and `Next.png` are renders of the first student's PDF. `tools/workbooks.py` generates the workbooks with openpyxl; it is not run by build or tests. Use an empty staging directory containing an `assets` subdirectory to regenerate all three.
 
 `dist/LICENSES.txt` and the ZIP contain full licenses for bundled fflate (MIT), Inter and Noto Sans Arabic (SIL OFL 1.1). The interface icons are original inline SVG. Development-only tools are not in the distribution: esbuild (MIT), pdf-lib (MIT) and Playwright Core (Apache-2.0); their license files are in the installed packages. No external resources are fetched by the application.

@@ -17,7 +17,7 @@ function refresh(keepStatus = false) {
     marks = $('marks').value.trim(),
     pages = $('pages').valueAsNumber
   const errors = {
-    course: course ? '' : 'Enter a course name.',
+    course: roster.needsCourse ? 'Enter a default course for rows without one.' : '',
     marks: Number.isFinite(+marks) && +marks > 0 ? '' : 'Enter a positive number.',
     pages: Number.isSafeInteger(pages) && pages > 0 ? '' : 'Enter a positive whole number.',
   }
@@ -26,7 +26,10 @@ function refresh(keepStatus = false) {
     $(key + 'Error').textContent = visible ? error : ''
     $(key).setAttribute('aria-invalid', String(!!(visible && error)))
   }
-  const quiz = { course, marks: errors.marks ? '' : marks, pages: errors.pages ? 1 : pages }
+  const quiz = {
+    course, college: $('college').value, exam: $('exam').value.trim(),
+    marks: errors.marks ? '' : marks, pages: errors.pages ? 1 : pages,
+  }
   let design,
     reason = ''
   try {
@@ -91,7 +94,7 @@ fonts()
     readDesign = designPanel(refresh)
     readStudents = studentPanel(refresh)
     navigation(refresh)
-    for (const input of $('quiz').querySelectorAll('input')) {
+    for (const input of $('quiz').querySelectorAll('input, select')) {
       input.oninput = input.onblur = () => {
         input.dataset.touched = 'yes'
         refresh()

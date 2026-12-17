@@ -17,6 +17,7 @@ const files = {
   'style.css': read('src/style.css'),
   'app.js': result.outputFiles[0].contents,
   'Students.xlsx': read('assets/Students.xlsx'),
+  'MultiCourse.xlsx': read('MultiCourse.xlsx'),
   'Guide.txt': read('Guide.txt'),
 }
 const licenses = []

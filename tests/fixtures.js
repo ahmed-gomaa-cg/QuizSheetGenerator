@@ -22,7 +22,7 @@ function worksheet(rows) {
           `<row r="${i + 1}">${row
             .map(
               (v, j) =>
-                `<c r="${'ABCDE'[j]}${i + 1}" ` +
+                `<c r="${'ABCDEF'[j]}${i + 1}" ` +
                 (typeof v === 'string'
                   ? `t="inlineStr"><is><t>${v.replaceAll('&', '&amp;').replaceAll('<', '&lt;')}</t></is></c>`
                   : v.raw + '</c>'),
@@ -32,12 +32,12 @@ function worksheet(rows) {
       .join('')}</sheetData></worksheet>`,
   )
 }
-export function fixture(rows, two = false) {
+export function fixture(rows, two = false, extraHeaders = []) {
   const files = unzipSync(readFileSync('assets/Students.xlsx'))
   const update = (name, a, b) => {
     files[name] = strToU8(strFromU8(files[name]).replace(a, b))
   }
-  files['xl/worksheets/sheet1.xml'] = worksheet([headers, ...rows])
+  files['xl/worksheets/sheet1.xml'] = worksheet([[...headers, ...extraHeaders], ...rows])
   update(
     'xl/styles.xml',
     '<numFmts count="0"/>',

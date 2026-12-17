@@ -37,15 +37,17 @@ export function show(design, quiz, roster) {
   $('of').textContent = `of ${quiz.pages}`
   $('back').disabled = page === 1
   $('forward').disabled = page === quiz.pages
-  const demo = !roster.students.length || !quiz.course || !quiz.marks
+  const demo = !roster.loaded || !quiz.marks
   $('source').textContent = demo ? 'Sample data' : 'Roster data'
   $('source').classList.toggle('sample', demo)
   $('previewError').textContent = ''
   paper.hidden = true
   paper.width = 0
   paper.removeAttribute('aria-label')
-  if (!student && roster.students.length) {
-    $('previewError').textContent = 'No matches. Clear the search to preview.'
+  if (!student && roster.loaded) {
+    $('previewError').textContent = roster.students.length
+      ? 'No selected matches. Clear the search to preview.'
+      : roster.problem
     return ''
   }
   if (!design) return ''
@@ -53,7 +55,7 @@ export function show(design, quiz, roster) {
     const example = { ...sample, version: $('multiple').value === 'Yes' ? 'V1' : '' }
     const items = layout(
       design,
-      { ...quiz, course: quiz.course || 'Fluid Mechanics', marks: quiz.marks || '20' },
+      { ...quiz, course: quiz.course || (student ? '' : 'Fluid Mechanics'), marks: quiz.marks || '20' },
       student || example,
       page,
       measure,

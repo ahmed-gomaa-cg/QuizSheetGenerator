@@ -38,13 +38,16 @@
             <h2><span>01</span> Quiz setup</h2>
             <div id="quiz" class="grid">
               <label class="wide"
-                >Course Name<input
+                >Course Name (default)<input
                   id="course"
                   placeholder="e.g. Fluid Mechanics"
                   autocomplete="off"
-                  required
                   aria-describedby="courseError" /><small id="courseError"></small
               ></label>
+              <label>College (default)<select id="college">
+                <option value="">None</option><option>IT</option><option>BA</option>
+              </select></label>
+              <label>Exam Name (optional)<input id="exam" placeholder="e.g. Midterm" autocomplete="off" /></label>
               <label
                 >Total Marks<input
                   id="marks"
@@ -93,7 +96,7 @@
               <input hidden id="file" type="file" accept=".xlsx" />
               <button id="workbookLink" class="link">Download Excel Template</button>
             </div>
-            <p class="hint">Use an .xlsx file with ID, Student Name, Group and Section.</p>
+            <p class="hint">Required: ID, Student Name, Group and Section. College (IT or BA) and Course Name override defaults when filled. Every row needs a course.</p>
             <div id="importStatus" role="status"></div>
             <div id="workbook" hidden>
               <strong id="filename"></strong>
@@ -102,8 +105,21 @@
                 <summary>Column mapping</summary>
                 <div id="mapping" class="grid"></div>
               </details>
-              <div id="counts"></div>
               <div class="errors" id="rowsError" role="alert"></div>
+              <h3>Download filters</h3>
+              <div id="filters" class="grid">
+                <label>College<select id="filterCollege" name="college"></select></label>
+                <label>Course<select id="filterCourse" name="course"></select></label>
+                <label>Group<select id="filterGroup" name="group"></select></label>
+                <label>Section<select id="filterSection" name="section"></select></label>
+              </div>
+              <p class="hint">Only checked rows matching all filters are included. Search changes the view, not the ZIP.</p>
+              <div class="actions">
+                <button id="selectAll">Select all filtered</button>
+                <button id="clearSelection">Clear filtered</button>
+                <button id="resetFilters" class="link">Reset filters</button>
+              </div>
+              <div id="counts" aria-live="polite"></div>
               <label
                 >Find a student<input
                   type="search"
@@ -116,10 +132,13 @@
                   <thead>
                     <tr>
                       <th>Row</th>
+                      <th>Include</th>
                       <th>ID</th>
                       <th>Student Name</th>
                       <th>Group</th>
                       <th>Section</th>
+                      <th>College</th>
+                      <th>Course Name</th>
                     </tr>
                   </thead>
                   <tbody id="rows"></tbody>
@@ -195,13 +214,14 @@
           <strong id="summary"></strong>
           <div id="blocker" aria-live="polite">Loading local fonts…</div>
           <div id="status" role="status"></div>
+          <div class="credit">Developed By Eng. Ahmed Gomaa</div>
         </div>
         <div class="actions" id="downloads">
           <button id="single" disabled>Download Student PDF</button
           ><button class="primary" id="batch" disabled>
             <svg aria-hidden="true" viewBox="0 0 24 24">
               <path d="M12 4v12m-5-5 5 5 5-5M4 15v5h16v-5" /></svg
-            >Download All as ZIP
+            >Download Selected as ZIP
           </button>
         </div>
         <div id="busy" hidden>

@@ -1,5 +1,5 @@
 import { openWorkbook } from './excel.js'
-import { autoMap, fields, validate } from './roster.js'
+import { autoMap, fields, optional, validate } from './roster.js'
 import { groups, assigned } from './versions.js'
 
 const $ = (id) => document.getElementById(id)
@@ -7,27 +7,31 @@ export function studentPanel(change) {
   let book,
     sheet,
     students = [],
+    filtered = [],
+    included = [],
     visible = [],
     errors = [],
     selected,
     revision = 0,
     mode = 'none',
     buckets = new Map()
-  const values = new Map()
-  function assignments() {
-    values.clear()
+  const values = new Map(), excluded = new Set()
+  const filters = [...$('filters').querySelectorAll('select')]
+  function assignments(reset = true) {
+    if (reset) values.clear()
     mode = $('multiple').value === 'No' ? 'none' : $('mode').value
     $('versions').hidden = mode === 'none'
     const root = $('assignments')
     root.replaceChildren()
-    buckets = groups(students, mode)
-    if (mode !== 'none' && !students.length)
-      root.textContent = 'Upload and map a workbook to assign versions.'
+    buckets = groups(included, mode)
+    if (mode !== 'none' && !included.length)
+      root.textContent = 'Select students to assign versions.'
     for (const [key, { label, count }] of buckets) {
       const field = document.createElement('label'),
         input = document.createElement('input')
       field.textContent = `${label} (${count})`
       input.placeholder = 'Version'
+      input.value = values.get(key) || ''
       input.required = true
       input.autocomplete = 'off'
       input.setAttribute('aria-label', `${label} version`)
@@ -38,44 +42,83 @@ export function studentPanel(change) {
       field.append(input)
       root.append(field)
     }
-    change()
   }
   function select(index) {
     selected = visible[index]
     $('student').selectedIndex = selected ? index : 0
     $('prev').disabled = index <= 0
     $('next').disabled = !selected || index >= visible.length - 1
-    for (const tr of $('rows').children) tr.classList.toggle('active', tr.sectionRowIndex === index)
+    for (const tr of $('rows').children) tr.classList.toggle('active', +tr.dataset.row === selected?.row)
     change()
   }
   function table() {
     const query = $('search').value.trim().toLowerCase()
-    visible = students.filter(
+    const shown = filtered.filter(
       (s) => s.id.toLowerCase().includes(query) || s.name.toLowerCase().includes(query),
     )
+    visible = shown.filter((s) => !excluded.has(s.row))
     $('rows').replaceChildren()
     $('student').replaceChildren()
     $('student').disabled = !visible.length
-    if (!visible.length) $('student').add(new Option(students.length ? 'No matches' : 'Sample student'))
-    visible.forEach((s, i) => {
+    if (!visible.length) $('student').add(new Option(sheet ? 'No selected matches' : 'Sample student'))
+    shown.forEach((s) => {
       const tr = $('rows').insertRow(),
+        check = document.createElement('input'),
         button = document.createElement('button')
+      tr.dataset.row = s.row
       tr.insertCell().textContent = s.row
+      check.type = 'checkbox'
+      check.setAttribute('aria-label', `Include row ${s.row}: ${s.name} — ${s.course}`)
+      check.checked = !excluded.has(s.row)
+      check.onchange = () => {
+        if (check.checked) excluded.delete(s.row)
+        else excluded.add(s.row)
+        updateSelection()
+        $(`include-${s.row}`).focus({ preventScroll: true })
+      }
+      check.id = `include-${s.row}`
+      tr.insertCell().append(check)
       button.textContent = s.id || 'Select'
-      button.onclick = () => select(i)
+      button.disabled = !check.checked
+      button.onclick = () => select(visible.indexOf(s))
       tr.insertCell().append(button)
-      for (const field of ['name', 'group', 'section']) {
+      for (const field of ['name', 'group', 'section', 'college', 'course']) {
         const cell = tr.insertCell()
         cell.dir = 'auto'
         cell.textContent = s[field]
       }
-      $('student').add(new Option(`${s.name} — ${s.id}`, String(i)))
+      if (check.checked) $('student').add(new Option(`${s.name} — ${s.id} · ${s.course}`, String(s.row)))
     })
     $('counts').textContent =
-      `${visible.length} shown · ${sheet?.rows.length || 0} rows · ${errors.length} errors`
-    select(Math.max(0, visible.indexOf(selected)))
+      `${included.length} selected · ${filtered.length} filtered · ${shown.length} shown · ${sheet?.rows.length || 0} rows · ${errors.length} errors`
+    select(Math.max(0, visible.findIndex((s) => s.row === selected?.row)))
   }
-  function mapColumns() {
+  function updateSelection(reset = false) {
+    filtered = students.filter((s) => filters.every((el) =>
+      !el.value || el.value === (s[el.name] || '(None)')))
+    included = filtered.filter((s) => !excluded.has(s.row))
+    assignments(reset)
+    table()
+  }
+  function populateFilters(reset) {
+    if (reset) {
+      excluded.clear()
+      $('search').value = ''
+      selected = null
+      $('page').value = '1'
+    }
+    for (const el of filters) {
+      const previous = reset ? '' : el.value
+      el.replaceChildren(new Option('All', ''))
+      const options = new Set(students.map((s) => s[el.name]))
+      for (const value of [...options].sort()) el.add(new Option(value || '(None)', value || '(None)'))
+      if (previous && ![...el.options].some((o) => o.value === previous))
+        el.add(new Option(`${previous} (no matches)`, previous))
+      el.value = previous
+    }
+    updateSelection(reset)
+  }
+  function mapColumns(reset = true) {
     const mapping = Object.fromEntries(
       [...$('mapping').querySelectorAll('select')].map((el) => [el.name, el.value]),
     )
@@ -83,12 +126,11 @@ export function studentPanel(change) {
       for (const opt of el.options)
         opt.disabled =
           !!opt.value && opt.value !== el.value && Object.values(mapping).includes(opt.value)
-    ;({ students, errors } = validate(sheet.rows, mapping))
+    ;({ students, errors } = validate(sheet.rows, mapping, {
+      course: $('course').value, college: $('college').value,
+    }))
     $('rowsError').textContent = errors.join('\n')
-    $('search').value = ''
-    selected = null
-    table()
-    assignments()
+    populateFilters(reset)
   }
   function chooseSheet() {
     try {
@@ -98,12 +140,12 @@ export function studentPanel(change) {
       for (const [name, title] of Object.entries(fields)) {
         const label = document.createElement('label'),
           select = document.createElement('select')
-        label.textContent = title
+        label.textContent = title + (optional.has(name) ? ' (optional)' : '')
         select.name = name
-        select.add(new Option('Choose column', ''))
+        select.add(new Option(optional.has(name) ? 'Use default' : 'Choose column', ''))
         for (const h of sheet.headers) select.add(new Option(`${h.col} · ${h.label}`, h.col))
         select.value = mapping[name]
-        select.onchange = mapColumns
+        select.onchange = () => mapColumns()
         label.append(select)
         $('mapping').append(label)
       }
@@ -118,13 +160,26 @@ export function studentPanel(change) {
     students = []
     errors = []
     $('workbook').hidden = true
-    $('search').value = ''
     $('file').value = ''
     for (const id of ['sheet', 'mapping', 'rowsError', 'filename']) $(id).replaceChildren()
     $('importStatus').textContent = message
-    $('page').value = '1'
-    table()
-    assignments()
+    populateFilters(true)
+  }
+  for (const id of ['course', 'college']) $(id).addEventListener('input', () => {
+    if (sheet) mapColumns(false)
+  })
+  for (const el of filters) el.onchange = () => updateSelection()
+  $('resetFilters').onclick = () => {
+    for (const el of filters) el.value = ''
+    updateSelection()
+  }
+  $('selectAll').onclick = () => {
+    for (const s of filtered) excluded.delete(s.row)
+    updateSelection()
+  }
+  $('clearSelection').onclick = () => {
+    for (const s of filtered) excluded.add(s.row)
+    updateSelection()
   }
   $('upload').onclick = () => $('file').click()
   $('file').onchange = async () => {
@@ -153,17 +208,23 @@ export function studentPanel(change) {
   $('search').oninput = table
   $('prev').onclick = () => select(visible.indexOf(selected) - 1)
   $('next').onclick = () => select(visible.indexOf(selected) + 1)
-  $('multiple').onchange = $('mode').onchange = assignments
+  $('multiple').onchange = $('mode').onchange = () => {
+    assignments()
+    change()
+  }
   clear()
   return () => {
     const missing = [...buckets].filter(([key]) => !values.get(key)).map(([, g]) => g.label)
     return {
-      students: students.map((s) => assigned(s, mode, values)),
+      loaded: !!sheet,
+      needsCourse: students.some((s) => !s.course),
+      students: included.map((s) => assigned(s, mode, values)),
       selected: selected && assigned(selected, mode, values),
       problem:
         errors[0] ||
-        (!students.length
+        (!sheet
           ? 'Upload an Excel roster to export.'
+          : !included.length ? 'Select at least one student or change the download filters.'
           : missing.length
             ? 'Enter versions for ' + missing.join(', ')
             : ''),
